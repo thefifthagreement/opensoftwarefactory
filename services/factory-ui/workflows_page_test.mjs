@@ -1053,7 +1053,7 @@ test("the node panel of a command has Command, Timeout and Allow failure; a stop
   const ui = page();
   ship(ui);
   await ui.open("/ship/verify");
-  assert.deepEqual(panelLabels(ui), ["Node ID", "Service", "Timeout", "Allow failure", "Command"]);
+  assert.deepEqual(panelLabels(ui), ["Node ID", "Service", "Timeout", "Allow failure", "Result for people", "Command"]);
   assert.equal(panelField(ui, "command").value, "./verify.sh");
   assert.equal(panelField(ui, "timeout").value, "5m");
   assert.equal(panelField(ui, "allow_failure").checked, false);
@@ -1061,9 +1061,12 @@ test("the node panel of a command has Command, Timeout and Allow failure; a stop
   const box = panelField(ui, "allow_failure");
   box.checked = true;
   await fire(find(ui.byId("inspector"), (n) => n.className === "step-form"), "change", { target: box });
+  const result = panelField(ui, "result");
+  result.checked = true;
+  await fire(find(ui.byId("inspector"), (n) => n.className === "step-form"), "change", { target: result });
   await change(ui, "command", "python3 -m unittest\n  discover");
   await saveNow(ui);
-  assert.deepEqual(storedStep(ui, "verify"), { id: "verify", service: "command", depends_on: ["build"], command: "python3 -m unittest discover", timeout: "5m", position: { x: 0, y: 312 }, allow_failure: true });
+  assert.deepEqual(storedStep(ui, "verify"), { id: "verify", service: "command", depends_on: ["build"], command: "python3 -m unittest discover", timeout: "5m", position: { x: 0, y: 312 }, allow_failure: true, result: true });
   await change(ui, "command", "");
   assert.deepEqual(panelProblems(ui), ["A command step needs a command"]);
   await ui.open("/ship/stop");

@@ -453,6 +453,11 @@ const WorkflowLogic = (() => {
     return "Deletes the dev pod";
   }
 
+  // canBeResult says whether a step's output can be marked as a result for people: a gate's
+  // decision has its own page, a merge or batch only forwards what others wrote, and starting
+  // or deleting a dev pod writes only a record of it.
+  const canBeResult = (s) => !["gate", "merge", "batch", "devpod", "devpod-stop"].includes(s?.service);
+
   // linesOf reads a field with one entry per line: trimmed, without the empty lines.
   const linesOf = (typed) => String(typed ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
 
@@ -570,7 +575,7 @@ const WorkflowLogic = (() => {
     RESERVED_MEMBER, memberName, teamMembers, channelId, channelProblem, defaultChannels, teamChannels, toggleChannel, pruneChannels, MEMBER_H, ONE_WAY, channelSender, setChannelDirection,
     teamProblems, memberTip, setLead, removeMember, nestedRefs, nestedNames, reachesWorkflow, nestableWorkflows, renameWorkflowRefs,
     newestRef, versionWord, versionOptions, storable, fingerprint, headState, runBlocker,
-    rejectTargets, parseHash, formatHash, teamLayout, edgeRoute,
+    rejectTargets, parseHash, formatHash, teamLayout, edgeRoute, canBeResult,
   };
 })();
 
@@ -1610,6 +1615,7 @@ const WorkflowLogic = (() => {
       // An interactive step needs its main agent, a team its lead; it starts with the first one, like a new step.
       if ((v === "interactive" || v === "team") && !s.agent && state.agentRefs[0]) s.agent = state.agentRefs[0];
       if (v !== "gate") { delete s.question; delete s.on_reject; }
+      if (!L.canBeResult(s)) delete s.result;
       if (SPECIAL.includes(v)) delete s.activity;
       if (v !== "team") { delete s.workflows; delete s.channels; delete s.max_turns; delete s.member_positions; }
       if (v === "team") {
@@ -1641,6 +1647,7 @@ const WorkflowLogic = (() => {
     // A command step: one command, on one line.
     command(s, v) { v = v.replace(/\s*\n\s*/g, " "); if (v) s.command = v; else delete s.command; },
     allow_failure(s, on) { if (on === true) s.allow_failure = true; else delete s.allow_failure; },
+    result(s, on) { if (on === true) s.result = true; else delete s.result; },
     max_rejections(s, v) { const n = L.paramValue(v); if (n === undefined) delete s.max_rejections; else s.max_rejections = n; },
     // The parameters of a merge or batch: whole numbers, left out while empty.
     capacity(s, v) { const n = L.paramValue(v); if (n === undefined) delete s.capacity; else s.capacity = n; },
@@ -1778,6 +1785,7 @@ const WorkflowLogic = (() => {
     // A command is one line of shell: its box wraps and grows with it, like a gate's question.
     const command = s.service === "command" ? h("textarea", { rows: 1, className: "code", value: s.command ?? "", placeholder: "Not set", spellcheck: false }) : null;
     const allowFailure = s.service === "command" ? h("input", { type: "checkbox", checked: s.allow_failure === true }) : null;
+    const result = L.canBeResult(s) ? h("input", { type: "checkbox", checked: s.result === true, id: fid("result"), dataset: { field: "result" } }) : null;
     const protectedPaths = s.service === "devpod" ? h("textarea", { rows: 2, className: "pod-lines", value: (s.protected || []).join("\n"), placeholder: "No protected paths", spellcheck: false }) : null;
     // A merge or batch shows its sources (changed by drawing arrows, as for every step) and its
     // parameters: plain digit fields whose placeholder is the default.
@@ -1830,6 +1838,8 @@ const WorkflowLogic = (() => {
         command ? field("Timeout", "timeout", input(s.timeout, { placeholder: "10m", size: 4, maxLength: 6 }), true, "How long the command may run, such as 30s or 5m; 10m at most") : null,
         allowFailure ? h("div", { className: "field check-field" },
           h("label", { htmlFor: fid("allow_failure"), title: "Ticked, the run goes on when the command ends with an exit code other than 0; unticked, it fails the run" }, allowFailure, "Allow failure")) : null,
+        result ? h("div", { className: "field check-field" },
+          h("label", { htmlFor: fid("result"), title: "Ticked, the step's output counts as a result of the run, which Read output on Runs can show alone" }, result, "Result for people")) : null,
         // Timeout and Retries stay together at the right, also when the row wraps. Gates and routes
         // run no activity, so neither would do anything there.
         s.service === "team" ? h("div", { className: "field-pair" },
@@ -2555,7 +2565,7 @@ const WorkflowLogic = (() => {
     for (let n = 2; step(id); n++) id = `${s.id}-copy-${n}`;
     const copy = { id, service: s.service };
     for (const k of ["activity", "agent", "agents", "question", "timeout", "max_attempts", "workflow", "workflows", "channels", "max_turns", "member_positions", "capacity", "size", "input_timeout",
-      "repository", "source_branch", "work_branch", "name", "protected", "rules", "command", "allow_failure"]) if (s[k] !== undefined) copy[k] = structuredClone(s[k]);
+      "repository", "source_branch", "work_branch", "name", "protected", "rules", "command", "allow_failure", "result"]) if (s[k] !== undefined) copy[k] = structuredClone(s[k]);
     copy.position = { x: s.position.x + 40, y: s.position.y + 40 };
     workflow().steps.push(copy);
     state.selected = id;

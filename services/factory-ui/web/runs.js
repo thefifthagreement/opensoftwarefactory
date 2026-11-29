@@ -419,6 +419,7 @@ const RunsLogic = (() => {
       ] : [
         ["Re-run", () => rerun(r), "", runVersion(r) ? `Starts v${runVersion(r)} of the workflow, the version this run used, with its original input` : "Starts the newest version of the workflow with this run’s original input"],
         ...teamItems(),
+        ["Read outputs", () => readRun(r.trace_id), "", "Opens the run's step outputs as readable pages, at the last result"],
         ["View trace", () => { location.hash = `#artifacts?trace=${encodeURIComponent(r.trace_id)}`; }, "", "Opens the run's objects in Blobstore"],
         "-",
         ["Remove run", () => clearRuns([r]), "danger", "Removes this run with its artifacts"],
@@ -561,6 +562,49 @@ const RunsLogic = (() => {
         h("span", { className: "mono", title: c.hash }, c.hash.slice(0, 8)),
         h("span", { className: "subject", dataset: { full: c.subject } }, c.subject),
         h("span", { className: "author" }, c.author)))) : null);
+  }
+
+  const outputHash = (trace, output) => `#artifacts?trace=${encodeURIComponent(trace)}&object=${encodeURIComponent(output)}`;
+
+  // readOutput opens the reader at one output, with every output of the Steps list to switch
+  // to, in the list's order. Closing it gives the focus back to the row, also after a redraw.
+  function readOutput(trace, output) {
+    const buttons = () => [...detail.querySelectorAll(".step-read")];
+    openReader({
+      trace, start: output,
+      entries: buttons().map((b) => ({ artifact: b.dataset.artifact, label: b.dataset.label, result: b.dataset.result === "true" })),
+      onClose: () => buttons().find((b) => b.dataset.artifact === output)?.focus(),
+    });
+  }
+
+  // readRun opens the reader on a run from the runs table, also while the detail panel is
+  // hidden: it selects the run, and the redraw of its detail opens the reader.
+  let readPending = "";
+  function readRun(trace) {
+    readPending = trace;
+    if (state.selected === trace) renderDetail();
+    else location.hash = hashFor(trace);
+  }
+
+  // openPendingRead opens the reader that readRun asked for, at the last result of the run, or
+  // at its last output when the workflow marks no step as a result.
+  function openPendingRead(trace) {
+    if (readPending !== trace) return;
+    readPending = "";
+    const all = [...detail.querySelectorAll(".step-read")];
+    const last = all.filter((b) => b.dataset.result === "true").at(-1) || all.at(-1);
+    if (last) readOutput(trace, last.dataset.artifact);
+    else setStatus("No output to read yet", "error");
+  }
+
+  // outputMenu is the right-click menu of a step row that has an output; other rows have none.
+  function outputMenu(ev, trace) {
+    const output = ev.currentTarget.querySelector(".step-read")?.dataset.artifact;
+    if (!output) { ev.preventDefault(); return; }
+    openMenu(ev, [
+      ["Read output", () => readOutput(trace, output)],
+      ["View output", () => { location.hash = outputHash(trace, output); }, "", "Opens the stored output in Blobstore"],
+    ]);
   }
 
   // stepDoc shows what a dev pod, command or stop step did, under its name: a command step its
@@ -1076,7 +1120,7 @@ const RunsLogic = (() => {
           h("h3", { className: "section-title" }, "Steps"),
           h("ul", { className: "step-list" }, ...rows.flatMap(({ id, depth }, i) => {
             // A gate links to its decision; other steps link to their output.
-            const stepLink = (step) => {
+            const stepLink = (step, round = "") => {
               if (passes.length) return null; // every pass links to its own decision, session, team or output below
               const child = step.includes("/"), service = definedStep(step)?.service || "", output = artifactOf(step);
               const waitingGate = waitingGateOf(step);
@@ -1087,13 +1131,23 @@ const RunsLogic = (() => {
               const nested = child && (sessionsState.pending.some((p) => p.session === nestedSession(step)) || (service === "interactive" && output)) && ChatLogic.validSession(nestedSession(step));
               const session = child ? (nested ? nestedSession(step) : "") : stepSession(sessionsState.pending, sessions, trace, step);
               if (session) return h("a", { className: "step-output", href: ChatLogic.sessionHash(session) }, "View session");
-              return failedAt(step) ? null : outputLink(step, output); // a failed step's result is an earlier round's
+              return failedAt(step) ? null : outputLink(step, output, round); // a failed step's result is an earlier round's
             };
             // outputLink leads to a gate's decision or to any other step's output.
-            const outputLink = (step, output) => {
+            const outputLink = (step, output, part = "") => {
               if (!output) return null;
               if (step.includes("/") ? definedStep(step)?.service === "gate" : gates.has(step)) return h("a", { className: "step-output", href: `#decisions/${encodeURIComponent(`d:${output}`)}` }, "View decision");
-              return h("a", { className: "step-output", href: `#artifacts?trace=${encodeURIComponent(trace)}&object=${encodeURIComponent(output)}` }, "View output");
+              return outputActions(step, output, part);
+            };
+            // outputActions are Read, which opens the output in the reader, and View output.
+            // part names the pass or round the output belongs to.
+            const outputActions = (step, output, part, earlier = false) => {
+              // An earlier round of a result step is not the result: the newest one is.
+              const result = !earlier && definedStep(step)?.result === true;
+              const label = [step.split("/").map(titleCase).join(" / "), part].filter(Boolean).join(" · ");
+              return h("span", { className: "step-links" },
+                h("button", { type: "button", className: "step-read", title: "Opens the output as a readable page", dataset: { artifact: output, label, result: result ? "true" : "" }, onclick: () => readOutput(trace, output) }, "Read"),
+                h("a", { className: "step-output", href: outputHash(trace, output) }, "View output"));
             };
             const passes = passEntries(id);
             // passLink leads to what pass p of the step left or waits with.
@@ -1102,7 +1156,7 @@ const RunsLogic = (() => {
               if (p.gate) return h("a", { className: "step-output", href: `#decisions/${encodeURIComponent(`p:${p.gate.workflow_id}|${p.gate.step}`)}` }, "View decision");
               if (service === "team" && (teamRunning(p.team) || p.state !== "idle")) return h("a", { className: "step-output step-action", href: TeamsLogic.teamHash(p.team), title: "Opens the messages between the team's agents and the files they wrote" }, "View messages");
               if ((p.sessionWaits || (service === "interactive" && p.artifact)) && ChatLogic.validSession(p.session)) return h("a", { className: "step-output", href: ChatLogic.sessionHash(p.session) }, "View session");
-              return outputLink(id, p.artifact);
+              return outputLink(id, p.artifact, `Pass ${p.pass}`);
             };
             const notes = RunsLogic.nodeLines(nodeOf(id), now, titleCase);
             const ref = agents[i];
@@ -1110,12 +1164,12 @@ const RunsLogic = (() => {
             // A step that ran again after a rejection has one entry per round under it; the
             // newest round carries the step's own link.
             const rounds = passes.length ? [] : RunsLogic.roundRows(st.rounds?.[id], st.roundCounts?.[id], failedAt(id) ? artifactOf(id) || "" : "");
-            const ownLink = stepLink(id);
+            const ownLink = stepLink(id, rounds.length ? `Round ${rounds[rounds.length - 1].round}` : "");
             const link = rounds.length ? null : ownLink;
             // A step without an agent or a link gives its name those columns (see .step-list).
             // A nested step is indented under its workflow node and named by its own ID.
             const focused = focusedStep.trace === trace && focusedStep.id === id ? "step-focus" : "";
-            const row = h("li", { className: [ref ? "" : "no-agent", link ? "" : "no-link", depth ? "step-child" : "", focused].join(" ").trim(), style: depth ? `--step-depth:${depth}` : undefined, dataset: { step: id } }, statusChip(stepState(id)),
+            const row = h("li", { className: [ref ? "" : "no-agent", link ? "" : "no-link", depth ? "step-child" : "", focused].join(" ").trim(), style: depth ? `--step-depth:${depth}` : undefined, oncontextmenu: (ev) => outputMenu(ev, trace), dataset: { step: id } }, statusChip(stepState(id)),
               h("span", { className: "step-name", dataset: { full: id.split("/").map(titleCase).join(" / ") } }, titleCase(id.split("/").pop())), // a cut-off name shows in full on hover
               // An agent moved or deleted since the run shows as text, not as a link to another agent.
               !ref ? null : known.has(ref) ? h("a", { className: "step-agent", href: `#agents/${name}/${version}`, title: "Opens the agent in Agents" }, ref) : h("span", { className: "step-agent" }, ref),
@@ -1126,16 +1180,17 @@ const RunsLogic = (() => {
             // A step after a merge or batch has one entry per pass, indented under it.
             return [row, ...passes.map((p) => {
               const link = passLink(p);
-              return h("li", { className: `no-agent step-child step-pass${link ? "" : " no-link"}`, style: `--step-depth:${depth + 1}` }, statusChip(p.state),
+              return h("li", { className: `no-agent step-child step-pass${link ? "" : " no-link"}`, style: `--step-depth:${depth + 1}`, oncontextmenu: (ev) => outputMenu(ev, trace) }, statusChip(p.state),
                 h("span", { className: "step-name" }, `Pass ${p.pass}`), link);
             }), ...rounds.map((r) => {
               // An earlier round links to what it left, kept as <step>.round-<n>.
               const link = r.current ? ownLink
-                : r.artifact ? h("a", { className: "step-output", href: `#artifacts?trace=${encodeURIComponent(trace)}&object=${encodeURIComponent(r.artifact)}` }, "View output") : null;
-              return h("li", { className: `no-agent step-child step-pass step-round${link ? "" : " no-link"}`, style: `--step-depth:${depth + 1}` }, statusChip(r.current ? stepState(id) : "done"),
+                : r.artifact ? outputActions(id, r.artifact, `Round ${r.round}`, true) : null;
+              return h("li", { className: `no-agent step-child step-pass step-round${link ? "" : " no-link"}`, style: `--step-depth:${depth + 1}`, oncontextmenu: (ev) => outputMenu(ev, trace) }, statusChip(r.current ? stepState(id) : "done"),
                 h("span", { className: "step-name" }, `Round ${r.round}`), link);
             })];
           }), runEnd))));
+    openPendingRead(trace);
   }
 
   // refresh loads new runs and the statuses of the visible ones; running runs are

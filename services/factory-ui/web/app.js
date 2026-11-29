@@ -1378,7 +1378,8 @@ const PANELS = {
   ],
   decisions: [
     { column: ".list-panel", prop: "--col-list", min: 200, max: 480 },
-    { column: ".decision-detail", prop: "--col-detail", min: 320, max: 720, edge: "left" },
+    // Like a run's detail, the evidence to decide on may take all the room the list can spare.
+    { column: ".decision-detail", prop: "--col-detail", min: 320, max: Infinity, edge: "left" },
   ],
   sessions: [
     { column: ".list-panel", prop: "--col-list", min: 200, max: 480 },
@@ -1558,7 +1559,7 @@ function openMenu(ev, items) {
   ev.stopPropagation();
   // The row the menu acts on is outlined while the menu is open; the selection stays put.
   for (const e of document.querySelectorAll(".menu-target")) e.classList.remove("menu-target");
-  if (ev.currentTarget instanceof Element && ev.currentTarget.matches(".tree-row, tr, .rows li")) ev.currentTarget.classList.add("menu-target");
+  if (ev.currentTarget instanceof Element && ev.currentTarget.matches(".tree-row, tr, .rows li, .step-list li")) ev.currentTarget.classList.add("menu-target");
   menuReturn = document.activeElement;
   showMenuItems(items);
   menu.hidden = false;

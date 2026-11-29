@@ -125,6 +125,9 @@ func Validate(d *Definition) error {
 		if s.Service != CommandService && (s.Command != "" || s.AllowFailure) {
 			return fmt.Errorf("workflow %q: step %q sets command or allow_failure, which only a command step can have", d.Name, s.ID)
 		}
+		if s.Result && (s.Service == GateService || s.IsNode() || s.Service == DevPodService || s.Service == DevPodStopService) {
+			return fmt.Errorf("workflow %q: step %q sets result, which a gate, merge, batch, devpod, or devpod-stop step cannot have", d.Name, s.ID)
+		}
 		if s.MaxRejections != 0 && (s.Service != GateService || s.OnReject == "") {
 			return fmt.Errorf("workflow %q: step %q sets max_rejections, which only a gate step with on_reject can have", d.Name, s.ID)
 		}

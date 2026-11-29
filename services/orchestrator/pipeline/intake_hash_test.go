@@ -3,6 +3,7 @@ package pipeline
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,8 @@ const (
 	pinnedEmptyStepsHash = "3ac3080ac8ef78135b916c17e3ad6dc79429dbf670f52368829f646ce47c3293"
 	// Recorded when Definition.Groups was added, for the full definition with a group.
 	pinnedFullWithGroupsHash = "625179992dd4a61affb94239e922b145461ee3eb0f9a95a8a565d36c34283149"
+	// Recorded when Step.Result was added, for the full definition with groups and a result.
+	pinnedFullWithResultHash = "864e4d446eda7622e1ff61b9a1fa7064243bddbe27301b352839f373540c121a"
 )
 
 // fullDefinition sets every field of Definition, Step, Point, and Rule to a value that is
@@ -59,6 +62,7 @@ func fullDefinition() Definition {
 				Size:            5,
 				InputTimeout:    300,
 				Position:        &Point{X: 10, Y: 20.25},
+				Result:          true,
 			},
 			{ID: "required-only", Service: "svc"},
 		},
@@ -78,14 +82,19 @@ func TestIntakeAcceptanceHashIsPinned(t *testing.T) {
 	full := fullDefinition()
 	// The fields that existed when the hashes were first pinned: a definition without groups
 	// must hash as it always did, so pinnedFullHash stays as recorded.
-	before := full
+	// Likewise a definition without a result step keeps the hash pinned with groups.
+	withGroups := full
+	withGroups.Steps = slices.Clone(full.Steps)
+	withGroups.Steps[0].Result = false
+	before := withGroups
 	before.Groups = nil
 	for name, tc := range map[string]struct {
 		def  *Definition
 		want string
 	}{
 		"every field before groups": {&before, pinnedFullHash},
-		"every field":               {&full, pinnedFullWithGroupsHash},
+		"every field before result": {&withGroups, pinnedFullWithGroupsHash},
+		"every field":               {&full, pinnedFullWithResultHash},
 		"name only":                 {&Definition{Name: "group/score", Version: 3}, pinnedMinimalHash},
 		"empty steps":               {&Definition{Name: "group/score", Steps: []Step{}}, pinnedEmptyStepsHash},
 	} {

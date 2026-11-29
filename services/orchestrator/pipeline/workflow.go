@@ -108,6 +108,10 @@ type Step struct {
 	InputTimeout int   `yaml:"input_timeout,omitempty" json:"input_timeout,omitempty"`
 	MaxAttempts  int32 `yaml:"max_attempts,omitempty" json:"max_attempts,omitempty"`
 	AllowFailure bool  `yaml:"allow_failure,omitempty" json:"allow_failure,omitempty"`
+	// Result marks a step whose output is written for a person, so the factory UI can show a
+	// run's results alone. It has no effect on a run; gate, merge, batch, devpod, and
+	// devpod-stop steps cannot be one.
+	Result bool `yaml:"result,omitempty" json:"result,omitempty"`
 }
 
 // Point is a step's position in the graphical editor.
