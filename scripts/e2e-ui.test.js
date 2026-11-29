@@ -48,6 +48,16 @@ test("the sweep fails while a test run is still there", async () => {
   await assert.rejects(sweep({ call: f.call, log: () => {} }), /test runs are left behind: stray/);
 });
 
+test("the sweep passes when removing the test runs leaves no run at all", async () => {
+  const f = factory();
+  f.runs.delete("theirs");
+  const call = async (method, route) => {
+    if (route === "/api/blobs/list/runs" && f.runs.size === 0) throw new Error(`GET ${route}: 404 prefix not found`);
+    return f.call(method, route);
+  };
+  assert.deepEqual(await sweep({ call, log: () => {} }), ["stray"]);
+});
+
 test("preflight fails unless the factory is fully up, naming what is missing", async () => {
   const up = (overrides = {}) => async (method, route) => {
     if (route in overrides) { const v = overrides[route]; if (v instanceof Error) throw v; return v; }
