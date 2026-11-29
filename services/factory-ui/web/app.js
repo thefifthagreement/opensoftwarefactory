@@ -1378,7 +1378,8 @@ const PANELS = {
   ],
   decisions: [
     { column: ".list-panel", prop: "--col-list", min: 200, max: 480 },
-    { column: ".decision-detail", prop: "--col-detail", min: 320, max: 720, edge: "left" },
+    // Like a run's detail, the evidence to decide on may take all the room the list can spare.
+    { column: ".decision-detail", prop: "--col-detail", min: 320, max: Infinity, edge: "left" },
   ],
   sessions: [
     { column: ".list-panel", prop: "--col-list", min: 200, max: 480 },
