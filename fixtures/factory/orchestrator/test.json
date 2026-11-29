@@ -17,6 +17,15 @@
         { "id": "talk", "service": "interactive", "agent": "test/chat@v1", "depends_on": ["answer"], "position": { "x": 0, "y": 176 } },
         { "id": "after", "service": "agent", "agent": "test/echo@v1", "depends_on": ["talk"], "position": { "x": 0, "y": 312 } }
       ]
+    },
+    {
+      "name": "test/formats-json",
+      "version": 1,
+      "description": "Test workflow: an agent step, and a step that answers with one JSON object. Used by the factory's own tests; runs of it are removed by the test that starts them.",
+      "steps": [
+        { "id": "answer", "service": "agent", "agent": "test/echo@v1", "position": { "x": 0, "y": 40 } },
+        { "id": "format", "service": "agent", "agent": "test/formatter@v1", "depends_on": ["answer"], "timeout": "5m", "result": true, "position": { "x": 0, "y": 176 } }
+      ]
     }
   ]
 }

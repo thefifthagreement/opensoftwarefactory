@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "name": "test/formatter",
+  "description": "Test agent: answers with one JSON object about its input, as its output contract asks. Used by the factory's own tests only.",
+  "unpack_inputs": true,
+  "models": ["qwen3-0.6b-mlx"],
+  "tools": [],
+  "max_turns": 1,
+  "output_contract": { "format": "json", "mappings": [] }
+}

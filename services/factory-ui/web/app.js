@@ -1559,7 +1559,7 @@ function openMenu(ev, items) {
   ev.stopPropagation();
   // The row the menu acts on is outlined while the menu is open; the selection stays put.
   for (const e of document.querySelectorAll(".menu-target")) e.classList.remove("menu-target");
-  if (ev.currentTarget instanceof Element && ev.currentTarget.matches(".tree-row, tr, .rows li")) ev.currentTarget.classList.add("menu-target");
+  if (ev.currentTarget instanceof Element && ev.currentTarget.matches(".tree-row, tr, .rows li, .step-list li")) ev.currentTarget.classList.add("menu-target");
   menuReturn = document.activeElement;
   showMenuItems(items);
   menu.hidden = false;

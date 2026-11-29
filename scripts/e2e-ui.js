@@ -30,7 +30,7 @@ export async function preflight({ call = api, base = BASE } = {}) {
   const notReady = deployments.filter((d) => (d.status?.readyReplicas || 0) < (d.spec?.replicas ?? 1)).map((d) => `${d.metadata?.name} (${d.status?.readyReplicas || 0}/${d.spec?.replicas ?? 1})`);
   assert.deepEqual(notReady, [], `The factory is not fully up; not ready: ${notReady.join(", ")}`);
   const names = ((await call("GET", "/api/orchestrator/workflows")).workflows || []).map((w) => w.name);
-  const missing = ["test/one-step", "test/waits-for-person"].filter((n) => !names.includes(n));
+  const missing = ["test/one-step", "test/waits-for-person", "test/formats-json"].filter((n) => !names.includes(n));
   assert.deepEqual(missing, [], `The test fixtures are not published (${missing.join(", ")}): run just deploy`);
 }
 
@@ -152,7 +152,7 @@ export async function run({ call = api, log = console.log } = {}) {
   try {
     // The fixtures are there: published by just sync-seeds, never an operator seed.
     const names = ((await call("GET", "/api/orchestrator/workflows")).workflows || []).map((w) => w.name);
-    for (const name of ["test/one-step", "test/waits-for-person"]) assert.ok(names.includes(name), `${name} is missing: run just deploy to publish the test fixtures`);
+    for (const name of ["test/one-step", "test/waits-for-person", "test/formats-json"]) assert.ok(names.includes(name), `${name} is missing: run just deploy to publish the test fixtures`);
 
     // One agent step: the run completes and stores the step's output.
     const one = await start("test/one-step", "A cat who reviews pull requests.");
@@ -164,6 +164,19 @@ export async function run({ call = api, log = console.log } = {}) {
     const listing = await call("GET", `/api/blobs/list/runs/${one}`);
     assert.ok((listing.objects || []).some((o) => o.id === `runs/${one}/answer`), "the answer step stored its output");
     log("test/one-step: Completed, answer stored");
+
+    // An agent with an output contract: its step stores one JSON object.
+    const formats = await start("test/formats-json", "A cat who reviews pull requests.");
+    const formatted = await waitFor("test/formats-json", async () => {
+      const st = await call("GET", `/api/orchestrator/runs/${formats}`);
+      return { done: st.status !== "Running", status: st.status };
+    });
+    assert.equal(formatted.status, "Completed", `test/formats-json ended ${formatted.status}`);
+    const object = await call("GET", `/api/blobs/blobs/runs/${formats}/format`); // fails unless it is JSON
+    assert.ok(object && typeof object === "object" && !Array.isArray(object), "the format step stored one JSON object");
+    const stored = await call("GET", "/api/orchestrator/workflows/test%2Fformats-json/versions/1");
+    assert.equal(stored.steps?.find((s) => s.id === "format")?.result, true, "the format step is stored as a result: run just deploy");
+    log("test/formats-json: Completed, one JSON object stored as its result");
 
     // An interactive step: the run waits for a person, with its session listed as waiting.
     const waits = await start("test/waits-for-person", "A cat who reviews pull requests.");

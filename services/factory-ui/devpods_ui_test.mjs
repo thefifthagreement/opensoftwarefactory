@@ -406,7 +406,7 @@ test("a failed step is never shown completed, and a run that failed outside its 
   assert.equal(runEndLine("Terminated", "Build"), "Run was terminated after Build");
   assert.equal(runEndLine("Failed"), "Run failed");
   assert.match(runs, /if \(failedAt\(id\)\) return "failed";[^\n]*\n\s*if \(artifactOf\(id\)\) return "done";/, "the failure wins over an earlier round's result");
-  assert.match(runs, /return failedAt\(step\) \? null : outputLink\(step, output\);/, "a failed step does not link an earlier round's output as its own");
+  assert.match(runs, /return failedAt\(step\) \? null : outputLink\(step, output, round\);/, "a failed step does not link an earlier round's output as its own");
   assert.match(runs, /const runEnd = failedRun && !rows\.some\(\(\{ id \}\) => stepState\(id\) === "failed"\)/);
 });
 
